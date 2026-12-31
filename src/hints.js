@@ -64,6 +64,14 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
 
     const country = (artist) => flagEmoji(artist.country ?? artist.area?.['iso-3166-1-codes']?.[0]);
 
+    /** "They are **female**" for a person, "They are a **group**" for anything else. */
+    const genderOrType = (artist, subject) => {
+      const known = (value) => (['not applicable', 'other'].includes(value) ? null : value);
+      return artist.type === 'Person'
+        ? hint(VAGUE, `${subject} `, known(artist.gender?.toLowerCase()))
+        : hint(VAGUE, `${subject} a `, known(artist.type?.toLowerCase()));
+    };
+
     const artistSources = [
       history,
       genre,
@@ -84,11 +92,8 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
         if (!artist) return [];
         const isPerson = artist.type === 'Person';
         const flag = country(artist);
-        const gender = artist.gender?.toLowerCase();
         return [
-          isPerson
-            ? hint(VAGUE, 'They are ', gender === 'not applicable' ? null : gender)
-            : hint(VAGUE, 'They are a ', artist.type === 'Other' ? null : artist.type?.toLowerCase()),
+          genderOrType(artist, 'They are'),
           hint(VAGUE, 'They might be described as ', artist.disambiguation),
           flag && { text: `Their country flag: ${flag}`, order: VAGUE + Math.random() },
           hint(VAGUE, isPerson ? 'They were born in ' : 'They started in ', artist['life-span']?.begin?.slice(0, 4)),
@@ -118,8 +123,12 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
     const slowAlbumSources = [
       async () => {
         const artist = await musicbrainz.findArtist(entry.artist, entry.artistMbid, signal);
-        const flag = artist && country(artist);
-        return [flag && { text: `Artist country flag: ${flag}`, order: VAGUE + Math.random() }];
+        if (!artist) return [];
+        const flag = country(artist);
+        return [
+          genderOrType(artist, 'Artist is'),
+          flag && { text: `Artist country flag: ${flag}`, order: VAGUE + Math.random() },
+        ];
       },
       async () => {
         const album = await musicbrainz.findAlbum(entry.artist, entry.lastfmName, signal);

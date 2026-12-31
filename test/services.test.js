@@ -126,6 +126,26 @@ test('hints never contain the answer, and slow sources arrive late', async () =>
   assert.deepEqual(late.map((h) => h.text), ['They are a **group**', 'Their country flag: 🇺🇸', 'They started in **1992**']);
 });
 
+test('album hints say whether the artist is a group or their gender', async () => {
+  const hintsFor = async (artist) => {
+    const found = [];
+    const collect = createHints({
+      deadlineMs: 50,
+      lastfm: { getArtistTags: async () => [], getAlbumInfo: async () => ({}) },
+      musicbrainz: { findArtist: async () => artist, findAlbum: async () => null },
+    });
+    const entry = { kind: 'album', name: 'With Teeth', lastfmName: 'With Teeth', artist: 'Someone', plays: 1, rank: 1, recentPlays: 0 };
+    found.push(...(await collect(entry, { signal: new AbortController().signal, onLate: (late) => found.push(...late) })));
+    return found.map((hint) => hint.text);
+  };
+  const group = await hintsFor({ type: 'Group', country: 'US' });
+  assert.ok(group.includes('Artist is a **group**') && group.includes('Artist country flag: 🇺🇸'));
+  assert.ok((await hintsFor({ type: 'Person', gender: 'Female' })).includes('Artist is **female**'));
+  for (const unknown of [null, {}, { type: 'Other' }, { type: 'Person', gender: 'Not applicable' }]) {
+    assert.ok(!(await hintsFor(unknown)).some((text) => text.startsWith('Artist is')));
+  }
+});
+
 test('popularity and flags', () => {
   assert.equal(popularity(50), 0);
   assert.equal(popularity(9_000_000), 100);
