@@ -77,7 +77,7 @@ function setup({ seconds = { jumble: 60, pixel: 60 } } = {}) {
     getSession: async () => { if (lastfm.pending-- > 0) throw new LastfmError(14, 'wait'); return { name: 'RJ' }; },
     getUser: async (n) => { if (n === 'nobody') throw new LastfmError(6, 'no'); return { name: 'RJ' }; },
   } });
-  handlers = createHandlers({ db, games, linking, prefixes: ['!', '.'] });
+  handlers = createHandlers({ db, games, linking, prefixes: ['!'] });
   db.linkUser('u1', 'RJ');
 }
 beforeEach(() => setup());
@@ -112,6 +112,8 @@ test('jumble: hint, late hint, close, correct, stats, play again', async () => {
   await say('!px', 'u1');
   assert.match(sent[1].payload.content, /already a game/);
   assert.deepEqual(await say('!play something'), []);
+  assert.deepEqual(await say('.pixeljumble'), []);
+  assert.deepEqual(await say('...baby one more time'), ['❌']);
   assert.deepEqual(await say('radiohead', 'u2'), ['❌']);
   assert.deepEqual(await say('sylvedanna', 'u2'), ['🤏']);
   assert.deepEqual(await say('sylvendanna', 'u2'), ['✅']);
@@ -131,7 +133,9 @@ test('jumble: hint, late hint, close, correct, stats, play again', async () => {
 });
 
 test('pixel: hints sharpen the cover, jumbled name, give up is for the starter', async () => {
-  await say('.px');
+  await say('.px'); // .fmbot's command, not ours
+  assert.equal(sent.length, 0);
+  await say('!px');
   const [puzzle] = sent;
   assert.match(allText(puzzle), /attachment:\/\/cover-0\.png/);
   assert.equal(puzzle.payload.files.length, 1);

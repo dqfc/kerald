@@ -16,7 +16,7 @@ export function loadConfig() {
     discordToken: env.DISCORD_TOKEN,
     lastfmKey: env.LASTFM_API_KEY,
     lastfmSecret: env.LASTFM_API_SECRET,
-    prefixes: (env.PREFIXES || '!,.').split(',').map((p) => p.trim()).filter(Boolean),
+    prefixes: (env.PREFIXES || '!').split(',').map((p) => p.trim()).filter(Boolean),
     databasePath: env.DATABASE_PATH || './data/kerald.db',
     recentBias,
     musicbrainzUserAgent: env.MUSICBRAINZ_USER_AGENT || 'discord-jumble-bot/1.0',

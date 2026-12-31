@@ -8,7 +8,7 @@ A Discord bot with music guessing games drawn from your own Last.fm history.
 | `!j`, `!jumble` | Guess an artist or album from its scrambled name (25 seconds) |
 | `!px`, `!pixel` | Guess an album from its pixelated cover (40 seconds) |
 
-Both `!` and `.` work as prefixes. Anyone in the channel can guess by typing the answer:
+The prefix is `!` (`PREFIXES` changes it). Anyone in the channel can guess by typing the answer:
 ✅ is correct (small typos are fine), 🤏 is close and ❌ is wrong.
 
 ## Setup

@@ -12,9 +12,12 @@ export function parseCommand(content, prefixes) {
   return command && { command, args };
 }
 
-/** "!play" is for some bot, while "...Baby One More Time" is a guess. */
+/**
+ * "!play" is for some bot, while "...Baby One More Time" is a guess. "." is .fmbot's
+ * prefix, so its commands aren't guesses either.
+ */
 const looksLikeCommand = (content, prefixes) =>
-  prefixes.some((prefix) => content.startsWith(prefix) && /^\p{L}/u.test(content.slice(prefix.length)));
+  [...prefixes, '.'].some((prefix) => content.startsWith(prefix) && /^\p{L}/u.test(content.slice(prefix.length)));
 
 const reportable = (error) => {
   if (error instanceof UserError) return plain(error.message);
