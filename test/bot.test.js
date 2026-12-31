@@ -130,14 +130,24 @@ test('jumble: hint, late hint, close, correct, stats, play again', async () => {
   await say('sylendanna'); // ends the round, and with it the timer
 });
 
-test('pixel: unblur to the last step, give up is for the starter', async () => {
+test('pixel: hints sharpen the cover, jumbled name, give up is for the starter', async () => {
   await say('.px');
   const [puzzle] = sent;
   assert.match(allText(puzzle), /attachment:\/\/cover-0\.png/);
   assert.equal(puzzle.payload.files.length, 1);
   assert.notDeepEqual(puzzle.payload.files[0].attachment, cover);
-  for (let i = 0; i < 5; i++) await click(puzzle, 'unblur');
-  assert.equal(buttons(puzzle).unblur.disabled, true);
+  assert.deepEqual(Object.values(buttons(puzzle)).map((b) => b.label), ['Add hint', 'Jumbled name', 'Give up']);
+  for (let i = 1; i <= 5; i++) {
+    await click(puzzle, 'hint');
+    assert.match(allText(puzzle), new RegExp(`cover-${i}\\.png`));
+  }
+  assert.equal(buttons(puzzle).hint.disabled, true);
+
+  await click(puzzle, 'reshuffle');
+  const letters = allText(puzzle).match(/\*\*`([A-Z]+)`\*\*/)[1];
+  assert.equal([...letters].sort().join(''), [...'SYLENDANNA'].sort().join(''));
+  assert.notEqual(letters, 'SYLENDANNA');
+  assert.equal(buttons(puzzle).reshuffle.label, 'Reshuffle');
   assert.match((await click(puzzle, 'giveup', 'u2'))[0], /Only the person/);
   await click(puzzle, 'giveup');
   assert.deepEqual(puzzle.payload.files[0].attachment, cover);

@@ -38,7 +38,8 @@ something else to pick. Listening history is cached for an hour.
 ## Hints
 
 Three hints are free; **Add hint** reveals the rest, with the biggest giveaways last. A hint that
-contains the answer is never shown.
+contains the answer is never shown. In `!px`, each hint also sharpens the cover, and **Jumbled name**
+shows the album's scrambled name.
 
 - **Artists:** plays, popularity, genre, gender or group, description, country, first letter, an
   album, a popular track, similar artists, birth or founding year, their rank in your library, and

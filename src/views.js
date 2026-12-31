@@ -34,6 +34,10 @@ const message = (container, files = []) => ({
 
 export const plain = (content) => ({ content, allowedMentions: NO_PINGS });
 
+/** In pixel games a hint also sharpens the cover, so the button works until both have run out. */
+export const canAddHint = (game) =>
+  game.shownHints < game.hints.length || (game.type === 'pixel' && game.pixelStep < game.lastPixelStep);
+
 /** The puzzle itself, both while it's running and after it has ended. `cover` is the image for pixel games: a pixelated PNG, then the full JPEG. */
 export function gameView(game, cover) {
   const over = game.outcome !== null;
@@ -50,7 +54,9 @@ export function gameView(game, cover) {
         description: over ? 'Album cover' : 'Pixelated album cover',
       }),
     );
-  } else {
+  }
+  // Always there in a jumble; in pixel games only after "Jumbled name" was pressed.
+  if (game.letters) {
     container.addTextDisplayComponents(text(`**${code(game.letters)}**`)).addSeparatorComponents(new SeparatorBuilder());
   }
 
@@ -66,10 +72,8 @@ export function gameView(game, cover) {
       .addTextDisplayComponents(text(`**Add answer**\nType your answer within ${game.seconds} seconds to make a guess`))
       .addActionRowComponents(
         row(
-          button(`hint:${game.id}`, 'Add hint', game.shownHints >= game.hints.length),
-          game.type === 'pixel'
-            ? button(`unblur:${game.id}`, 'Unblur', game.pixelStep >= game.lastPixelStep)
-            : button(`reshuffle:${game.id}`, 'Reshuffle'),
+          button(`hint:${game.id}`, 'Add hint', !canAddHint(game)),
+          button(`reshuffle:${game.id}`, game.letters ? 'Reshuffle' : 'Jumbled name', !game.canJumble),
           button(`giveup:${game.id}`, 'Give up'),
         ),
       );

@@ -3,7 +3,7 @@ import { fetchCover, pixelate, PIXEL_STEPS } from './cover.js';
 import { LastfmError } from './lastfm.js';
 import { checkGuess, scramble } from './text.js';
 import { pickRandom, UserError } from './util.js';
-import { gameView, resultView } from './views.js';
+import { canAddHint, gameView, resultView } from './views.js';
 
 const SECONDS = { jumble: 25, pixel: 40 };
 const FREE_HINTS = 3;
@@ -34,7 +34,7 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
           const entry = await pickEntry(username, kind, starterId, type, accept);
           if (!entry) break;
           const letters = scramble(entry.name);
-          if (letters) return { entry, letters };
+          if (letters) return { entry, letters, canJumble: true };
           rejected.add(entry.key);
         }
       }
@@ -43,7 +43,14 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
         const entry = await pickEntry(username, 'album', starterId, type, accept);
         if (!entry) break;
         try {
-          return { entry, cover: await loadCover(entry.image), pixelStep: 0, lastPixelStep: PIXEL_STEPS.length - 1 };
+          return {
+            entry,
+            cover: await loadCover(entry.image),
+            pixelStep: 0,
+            lastPixelStep: PIXEL_STEPS.length - 1,
+            letters: null,
+            canJumble: scramble(entry.name) !== null,
+          };
         } catch (error) {
           console.warn(`Cover failed for "${entry.name}": ${error.message}`);
           rejected.add(entry.key);
@@ -71,12 +78,12 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
 
   function addHints(game, hints) {
     const shownBefore = game.shownHints;
-    const couldAdd = game.hints.length > game.shownHints;
+    const couldAdd = canAddHint(game);
     const hidden = [...game.hints.slice(game.shownHints), ...hints].sort((a, b) => a.order - b.order);
     game.hints = [...game.hints.slice(0, game.shownHints), ...hidden];
     if (game.shownHints < game.freeHints) game.shownHints = Math.min(game.freeHints, game.hints.length);
     // Most late hints only join the hidden ones. Skipping those edits keeps button clicks from queueing behind them.
-    const looksDifferent = game.shownHints !== shownBefore || couldAdd !== game.hints.length > game.shownHints;
+    const looksDifferent = game.shownHints !== shownBefore || couldAdd !== canAddHint(game);
     if (game.message && !game.outcome && looksDifferent) redraw(game);
   }
 
@@ -183,9 +190,11 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
       await Promise.all([updated, end(game, 'gave_up')]);
       return;
     }
-    if (action === 'hint') game.shownHints = Math.min(game.shownHints + 1, game.hints.length);
-    if (action === 'unblur') game.pixelStep = Math.min(game.pixelStep + 1, game.lastPixelStep);
-    if (action === 'reshuffle') game.letters = scramble(game.entry.name, game.letters);
+    if (action === 'hint') {
+      game.shownHints = Math.min(game.shownHints + 1, game.hints.length);
+      if (game.type === 'pixel') game.pixelStep = Math.min(game.pixelStep + 1, game.lastPixelStep);
+    }
+    if (action === 'reshuffle' && game.canJumble) game.letters = scramble(game.entry.name, game.letters);
     await redraw(game, update);
   }
 
