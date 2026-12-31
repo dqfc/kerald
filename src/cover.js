@@ -12,7 +12,7 @@ export async function fetchCover(url, { fetch = globalThis.fetch } = {}) {
       const response = await fetch(candidate, { signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error(`Cover HTTP ${response.status}`);
       const image = Buffer.from(await response.arrayBuffer());
-      return await sharp(image).resize(SIZE, SIZE, { fit: 'cover' }).flatten().png().toBuffer();
+      return await sharp(image).resize(SIZE, SIZE, { fit: 'cover' }).flatten().jpeg({ quality: 90 }).toBuffer();
     } catch (error) {
       failure = error;
     }

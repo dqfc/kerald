@@ -24,8 +24,9 @@ const plural = (count, noun) => `${count === 1 ? noun : `${noun}s`}`;
 const number = (value) => value.toLocaleString('en-US');
 
 /**
- * Collects hints for a library entry from Last.fm and MusicBrainz. Resolves with
- * what arrived by the deadline; slower sources are passed to `onLate` later.
+ * Collects hints for a library entry from Last.fm and MusicBrainz. Resolves once
+ * Last.fm has answered or the deadline passes. MusicBrainz takes seconds, so it
+ * never holds up a round: whatever comes in later is passed to `onLate`.
  */
 export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
   return async function collectHints(entry, { signal, onLate }) {
@@ -76,6 +77,8 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
         return [hint(GIVEAWAY, 'They released the album ', name && stripEdition(name))];
       },
       async () => [hint(VAGUE, 'Their fans also listen to ', pickName((await lastfm.getSimilarArtists(entry.name)).slice(0, 5)))],
+    ];
+    const slowArtistSources = [
       async () => {
         const artist = await musicbrainz.findArtist(entry.name, entry.mbid, signal);
         if (!artist) return [];
@@ -111,6 +114,8 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
           tracks.length > 1 ? hint(GIVEAWAY, 'The opening track is ', tracks[0].name) : null,
         ];
       },
+    ];
+    const slowAlbumSources = [
       async () => {
         const artist = await musicbrainz.findArtist(entry.artist, entry.artistMbid, signal);
         const flag = artist && country(artist);
@@ -124,7 +129,7 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
 
     const collected = [];
     let started = false;
-    const running = (isArtist ? artistSources : albumSources).map(async (source) => {
+    const run = async (source) => {
       try {
         const hints = (await source()).filter(Boolean);
         if (!started) collected.push(...hints);
@@ -133,8 +138,9 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
         // A missing hint never stops a round.
         if (!signal.aborted) console.warn(`Hint source failed for "${entry.name}": ${error.message}`);
       }
-    });
-    await Promise.race([Promise.all(running), sleep(deadlineMs)]);
+    };
+    (isArtist ? slowArtistSources : slowAlbumSources).forEach(run);
+    await Promise.race([Promise.all((isArtist ? artistSources : albumSources).map(run)), sleep(deadlineMs)]);
     started = true;
     return collected.sort((a, b) => a.order - b.order);
   };

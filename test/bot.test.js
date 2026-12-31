@@ -104,6 +104,10 @@ test('jumble: hint, late hint, close, correct, stats, play again', async () => {
   late([{ text: 'late hint', order: 0 }]);
   await sleep(5);
   assert.equal(buttons(puzzle).hint.disabled, false);
+  const drawn = puzzle.payload;
+  late([{ text: 'later hint', order: 9 }]);
+  await sleep(5);
+  assert.equal(puzzle.payload, drawn, 'hidden hints cause no edit');
 
   await say('!px', 'u1');
   assert.match(sent[1].payload.content, /already a game/);

@@ -70,10 +70,14 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
   }
 
   function addHints(game, hints) {
+    const shownBefore = game.shownHints;
+    const couldAdd = game.hints.length > game.shownHints;
     const hidden = [...game.hints.slice(game.shownHints), ...hints].sort((a, b) => a.order - b.order);
     game.hints = [...game.hints.slice(0, game.shownHints), ...hidden];
     if (game.shownHints < game.freeHints) game.shownHints = Math.min(game.freeHints, game.hints.length);
-    if (game.message && !game.outcome) redraw(game);
+    // Most late hints only join the hidden ones. Skipping those edits keeps button clicks from queueing behind them.
+    const looksDifferent = game.shownHints !== shownBefore || couldAdd !== game.hints.length > game.shownHints;
+    if (game.message && !game.outcome && looksDifferent) redraw(game);
   }
 
   async function end(game, outcome, { winner = null, answerMs = null } = {}) {

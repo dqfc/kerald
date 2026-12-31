@@ -79,7 +79,7 @@ test('hints never contain the answer, and slow sources arrive late', async () =>
   const late = [];
   let release;
   const collect = createHints({
-    deadlineMs: 20,
+    deadlineMs: 1000,
     lastfm: {
       getArtistTags: async () => [{ name: 'seen live', count: 100 }, { name: 'Weezer', count: 90 }, { name: 'power pop', count: 80 }],
       getArtistInfo: async () => ({ stats: { listeners: '4000000' } }),
@@ -91,10 +91,12 @@ test('hints never contain the answer, and slow sources arrive late', async () =>
       findArtist: () => new Promise((resolve) => (release = () => resolve({ type: 'Group', country: 'US', 'life-span': { begin: '1992-02' }, disambiguation: 'the band Weezer' }))),
     },
   });
+  const startedAt = Date.now();
   const hints = await collect(
     { kind: 'artist', name: 'Weezer', plays: 1234, rank: 3, recentPlays: 1 },
     { signal: new AbortController().signal, onLate: (h) => late.push(...h) },
   );
+  assert.ok(Date.now() - startedAt < 800, 'MusicBrainz does not hold up the round');
   const text = hints.map((h) => h.text).join('\n');
   assert.doesNotMatch(text, /weezer|seen live/i);
   for (const part of [/\*\*1,234\*\* plays/, /\*\*#3\*\*/, /\*\*1 time\*\*/, /power pop/, /Buddy Holly/, /out of 100/]) assert.match(text, part);

@@ -34,7 +34,7 @@ const message = (container, files = []) => ({
 
 export const plain = (content) => ({ content, allowedMentions: NO_PINGS });
 
-/** The puzzle itself, both while it's running and after it has ended. `cover` is a PNG for pixel games. */
+/** The puzzle itself, both while it's running and after it has ended. `cover` is the image for pixel games: a pixelated PNG, then the full JPEG. */
 export function gameView(game, cover) {
   const over = game.outcome !== null;
   const container = new ContainerBuilder().setAccentColor(!over ? BLUE : game.outcome === 'won' ? GREEN : RED);
@@ -42,7 +42,7 @@ export function gameView(game, cover) {
 
   if (game.type === 'pixel') {
     // A fresh name per step, so clients never show a cached cover.
-    const name = `cover-${over ? 'full' : game.pixelStep}.png`;
+    const name = over ? 'cover-full.jpg' : `cover-${game.pixelStep}.png`;
     files.push(new AttachmentBuilder(cover, { name }));
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems({
