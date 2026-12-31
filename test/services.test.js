@@ -59,6 +59,26 @@ test('draws lean recent, but everything can come up', async () => {
   assert.equal(library.draw(pool, () => false), null);
 });
 
+test('versions of an album keep their own play counts', async () => {
+  const library = createLibrary({
+    recentBias: 0,
+    lastfm: { getTopAlbums: async (_, period) => (period === 'overall' ? [album('X', 3), album('X (Remixes)', 40)] : [album('X (Remixes)', 30)]) },
+  });
+  const { all } = await library.getPool('u', 'album');
+  assert.deepEqual(all.map((e) => [e.name, e.plays, e.recentPlays]), [['X', 3, 0], ['X', 40, 30]]);
+});
+
+test('a remix album does not get the label of the original', async () => {
+  const release = (title, date, name) => ({ title, date, 'label-info': [{ label: { name } }] });
+  const mb = createMusicbrainz({
+    userAgent: 'test',
+    gapMs: 0,
+    fetch: async () => json({ releases: [release('X (Deluxe)', '2001', 'Original'), release('X (Remixes)', '2005', 'Remix Co')] }),
+  });
+  assert.deepEqual(await mb.findAlbum('A', 'X (Remixes)'), { year: '2005', label: 'Remix Co' });
+  assert.deepEqual(await mb.findAlbum('A', 'X'), { year: '2001', label: 'Original' });
+});
+
 test('MusicBrainz retries when busy and refuses ambiguous names', async () => {
   let calls = 0;
   const mb = createMusicbrainz({

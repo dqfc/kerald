@@ -122,7 +122,7 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
         return [flag && { text: `Artist country flag: ${flag}`, order: VAGUE + Math.random() }];
       },
       async () => {
-        const album = await musicbrainz.findAlbum(entry.artist, entry.name, signal);
+        const album = await musicbrainz.findAlbum(entry.artist, entry.lastfmName, signal);
         return [hint(VAGUE, 'Album label is ', album?.label), hint(VAGUE, 'It came out in ', album?.year)];
       },
     ];

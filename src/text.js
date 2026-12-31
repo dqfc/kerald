@@ -1,13 +1,20 @@
 import { shuffle } from './util.js';
 
 const EDITION = /\b(deluxe|remaster(ed)?|expanded|edition|anniversary|bonus|explicit|reissue)\b/i;
+const EXTRA_BRACKET = /^\s*(from|deluxe|remix(es)?)\b/i;
 
-/** "Alfredo 2 (Deluxe Edition)" -> "Alfredo 2". Keeps meaningful brackets like "(Taylor's Version)". */
+/**
+ * "Alfredo 2 (Deluxe Edition)" -> "Alfredo 2", 'Negro Y Azul (From "Breaking Bad")' -> "Negro Y Azul".
+ * Keeps other brackets, like "(Taylor's Version)".
+ */
 export function stripEdition(name) {
   let out = name;
   for (;;) {
     const next = out
-      .replace(/\s*[([]([^()[\]]*)[)\]]\s*$/, (whole, inner) => (EDITION.test(inner) ? '' : whole))
+      // The bracket at the end, which may itself contain brackets one level deep.
+      .replace(/\s*[([]((?:[^()[\]]|[([][^()[\]]*[)\]])*)[)\]]\s*$/, (whole, inner) =>
+        EDITION.test(inner) || EXTRA_BRACKET.test(inner) ? '' : whole,
+      )
       .replace(/\s+-\s+([^-]*)$/, (whole, tail) => (EDITION.test(tail) || /^(EP|Single)$/i.test(tail) ? '' : whole))
       .trim();
     if (!next) return out;

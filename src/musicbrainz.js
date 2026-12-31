@@ -2,6 +2,8 @@ import { normalize, stripEdition } from './text.js';
 import { sleep, TtlCache } from './util.js';
 
 const API_URL = 'https://musicbrainz.org/ws/2/';
+/** Editions share a label and year closely enough, but a remix album is its own release. */
+const releaseTitle = (name) => (/\bremix/i.test(name) ? name : stripEdition(name));
 const phrase = (text) => `"${text.replace(/["\\]/g, '\\$&')}"`;
 
 /**
@@ -53,11 +55,11 @@ export function createMusicbrainz({ userAgent, fetch = globalThis.fetch, gapMs =
   }
 
   async function findAlbum(artist, album, signal) {
-    const title = stripEdition(album);
+    const title = releaseTitle(album);
     const query = `release:${phrase(title)} AND artist:${phrase(artist)}`;
     const result = await get('release', { query, limit: 25 }, signal);
     const releases = (result?.releases ?? [])
-      .filter((release) => normalize(stripEdition(release.title)) === normalize(title))
+      .filter((release) => normalize(releaseTitle(release.title)) === normalize(title))
       .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
     if (!releases.length) return null;
     const labelled = releases.find((release) => labelOf(release));

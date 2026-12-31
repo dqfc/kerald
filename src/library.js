@@ -41,15 +41,13 @@ export function createLibrary({ lastfm, recentBias, random = Math.random }) {
   async function fetchPool(username, kind) {
     const fetchTop = kind === 'artist' ? lastfm.getTopArtists : lastfm.getTopAlbums;
     const [recentRaw, overallRaw] = await Promise.all([fetchTop(username, '6month'), fetchTop(username, 'overall')]);
-    const recentPlays = new Map();
-    for (const raw of recentRaw) {
-      const { key, plays } = toEntry[kind](raw, 0);
-      recentPlays.set(key, (recentPlays.get(key) ?? 0) + plays);
-    }
+    // Matched on Last.fm's own names: "X" and "X (Remixes)" share a key but have separate play counts.
+    const identity = (entry) => JSON.stringify([entry.artist, entry.lastfmName ?? entry.name]);
+    const recentPlays = new Map(recentRaw.map(toEntry[kind]).map((entry) => [identity(entry), entry.plays]));
     const all = overallRaw
       .map(toEntry[kind])
       .filter(isGuessable)
-      .map((entry) => ({ ...entry, recentPlays: recentPlays.get(entry.key) ?? 0 }));
+      .map((entry) => ({ ...entry, recentPlays: recentPlays.get(identity(entry)) ?? 0 }));
     return { all, recent: all.filter((entry) => entry.recentPlays > 0) };
   }
 

@@ -40,6 +40,15 @@ test('edition suffixes go, meaningful ones stay', () => {
   assert.equal(stripEdition('Hopeless - EP'), 'Hopeless');
   assert.equal(stripEdition("Red (Taylor's Version)"), "Red (Taylor's Version)");
   assert.equal(stripEdition('(Deluxe)'), '(Deluxe)');
+  assert.equal(
+    stripEdition('Negro Y Azul: The Ballad of Heisenberg (From "Breaking Bad" TV Series)'),
+    'Negro Y Azul: The Ballad of Heisenberg',
+  );
+  assert.equal(stripEdition('Song [From "Film (Part 1)"]'), 'Song');
+  assert.equal(stripEdition('BRAT (Remixes)'), 'BRAT');
+  for (const kept of ['Postcards From Italy', 'Greetings (Live From Paris)', 'Homework (Fromage)', 'Reanimation (Remixology)']) {
+    assert.equal(stripEdition(kept), kept);
+  }
 });
 
 test('scramble keeps the letters of each word and never shows the answer', () => {
