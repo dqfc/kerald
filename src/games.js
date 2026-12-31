@@ -7,6 +7,8 @@ import { canAddHint, gameView, resultView } from './views.js';
 
 const SECONDS = { jumble: 25, pixel: 40 };
 const FREE_HINTS = 3;
+// Nobody recognises the cover of an album they played once, and most libraries are full of those.
+const DRAW_OPTIONS = { jumble: {}, pixel: { rareWeight: 0.02 } };
 
 /** Runs the guessing games: at most one per channel, held in memory until it ends. */
 export function createGames({ db, library, collectHints, loadCover = fetchCover, seconds = SECONDS, prefix = '!' }) {
@@ -16,9 +18,9 @@ export function createGames({ db, library, collectHints, loadCover = fetchCover,
     const pool = await library.getPool(username, kind);
     const played = db.recentAnswerKeys(starterId, type);
     return (
-      library.draw(pool, (entry) => accept(entry) && !played.has(entry.key)) ??
+      library.draw(pool, (entry) => accept(entry) && !played.has(entry.key), DRAW_OPTIONS[type]) ??
       // Small libraries run out of fresh entries; repeats beat not playing.
-      library.draw(pool, accept)
+      library.draw(pool, accept, DRAW_OPTIONS[type])
     );
   }
 

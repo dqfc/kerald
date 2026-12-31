@@ -34,6 +34,9 @@ const toEntry = {
 // "(null)" is what broken scrobblers send. Symbol-only names can't be typed as a guess.
 const isGuessable = (entry) => entry.name !== '(null)' && normalize(entry.name) !== '' && entry.plays > 0;
 
+const RARELY_PLAYED = 3;
+const isRare = (entry) => entry.plays <= RARELY_PLAYED;
+
 /** A user's listening history as something to draw random artists and albums from. */
 export function createLibrary({ lastfm, recentBias, random = Math.random }) {
   const cache = new TtlCache({ ttlMs: 60 * 60 * 1000, max: 200 });
@@ -66,14 +69,18 @@ export function createLibrary({ lastfm, recentBias, random = Math.random }) {
    * Draws one entry. Everything ever played can come up; `recentBias` of the
    * draws come from the last six months only. Within a draw, more plays means
    * better odds, but on a log scale so rarely played entries still show up.
+   * `rareWeight` scales the odds of entries with three plays or fewer.
    */
-  function draw({ all, recent }, accept) {
+  function draw({ all, recent }, accept, { rareWeight = 1 } = {}) {
     const eligible = { all: all.filter(accept), recent: recent.filter(accept) };
-    const fromRecent = eligible.recent.length > 0 && random() < recentBias;
+    // With only unwanted rare entries left, the recent pool would hand them its whole share of draws.
+    const recentIsWorthwhile = eligible.recent.some((entry) => rareWeight === 1 || !isRare(entry));
+    const fromRecent = recentIsWorthwhile && random() < recentBias;
     const entries = fromRecent ? eligible.recent : eligible.all;
     if (!entries.length) return null;
 
-    const weigh = (entry) => Math.log2(1 + (fromRecent ? entry.recentPlays : entry.plays));
+    const weigh = (entry) =>
+      Math.log2(1 + (fromRecent ? entry.recentPlays : entry.plays)) * (isRare(entry) ? rareWeight : 1);
     let target = random() * entries.reduce((sum, entry) => sum + weigh(entry), 0);
     return entries.find((entry) => (target -= weigh(entry)) < 0) ?? entries.at(-1);
   }

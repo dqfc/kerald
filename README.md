@@ -32,7 +32,8 @@ Links and game results are stored in a SQLite file, `data/kerald.db` by default.
 
 40% of picks come from your last 6 months, the rest from everything you've ever scrobbled
 (`RECENT_BIAS` changes the split). Within each, more plays means better odds on a log scale, so
-an album you played once can still come up. Your last 50 answers are skipped while there's
+an album you played once can still come up. In `!px`, albums with 3 plays or fewer are 50 times less
+likely on top of that. Your last 50 answers are skipped while there's
 something else to pick. Listening history is cached for an hour.
 
 ## Hints

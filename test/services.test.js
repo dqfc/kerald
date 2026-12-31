@@ -59,6 +59,26 @@ test('draws lean recent, but everything can come up', async () => {
   assert.equal(library.draw(pool, () => false), null);
 });
 
+test('rarely played albums can be made much less likely, but not impossible', async () => {
+  // 1500 albums with 1-3 plays, 300 with more; the recent pool has only rare ones left.
+  const rare = Array.from({ length: 1500 }, (_, i) => album(`rare${i}`, 1 + (i % 3)));
+  const liked = Array.from({ length: 300 }, (_, i) => album(`liked${i}`, 4 + i));
+  const library = createLibrary({
+    recentBias: 0.4,
+    lastfm: { getTopAlbums: async (_, period) => (period === 'overall' ? [...liked, ...rare] : rare.slice(0, 50)) },
+  });
+  const pool = await library.getPool('u', 'album');
+  const share = (options) => {
+    let hits = 0;
+    for (let i = 0; i < 4000; i++) hits += library.draw(pool, () => true, options).plays <= 3;
+    return hits / 4000;
+  };
+  assert.ok(share({}) > 0.5);
+  const lowered = share({ rareWeight: 0.02 });
+  assert.ok(lowered > 0 && lowered < 0.05, `rare share ${lowered}`);
+  assert.equal(library.draw(pool, (entry) => entry.plays === 1, { rareWeight: 0.02 }).plays, 1);
+});
+
 test('versions of an album keep their own play counts', async () => {
   const library = createLibrary({
     recentBias: 0,
