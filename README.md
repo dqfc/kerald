@@ -45,7 +45,7 @@ shows the album's scrambled name.
   album, a popular track, similar artists, birth or founding year, their rank in your library, and
   plays in the last 6 months
 - **Albums:** plays, popularity, genre, artist gender or group, artist country, label, first letter,
-  artist, release year, track count and length, opening track, its rank in your library, and plays in
+  artist, release date, track count and length, opening track, its rank in your library, and plays in
   the last 6 months
 
 Popularity is worked out from Last.fm listener counts. Gender, country, description, label and years

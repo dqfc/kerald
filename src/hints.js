@@ -20,6 +20,15 @@ export function flagEmoji(country) {
   return String.fromCodePoint(...[...country].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
 }
 
+/** "2024-07-30" -> "on July 30, 2024", as [preposition, date]. Copes with a missing day or month. */
+export function releaseDate(date) {
+  const [, year, month, day] = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(date ?? '') ?? [];
+  if (!year) return null;
+  if (!month) return ['in', year];
+  const options = { year: 'numeric', month: 'long', day: day && 'numeric', timeZone: 'UTC' };
+  return [day ? 'on' : 'in', new Date(Date.UTC(year, month - 1, day ?? 1)).toLocaleDateString('en-US', options)];
+}
+
 const plural = (count, noun) => `${count === 1 ? noun : `${noun}s`}`;
 const number = (value) => value.toLocaleString('en-US');
 
@@ -132,7 +141,11 @@ export function createHints({ lastfm, musicbrainz, deadlineMs = 3000 }) {
       },
       async () => {
         const album = await musicbrainz.findAlbum(entry.artist, entry.lastfmName, signal);
-        return [hint(VAGUE, 'Album label is ', album?.label), hint(VAGUE, 'It came out in ', album?.year)];
+        const released = releaseDate(album?.date);
+        return [
+          hint(VAGUE, 'Album label is ', album?.label),
+          released && hint(VAGUE, `Album was released ${released[0]} `, released[1]),
+        ];
       },
     ];
 

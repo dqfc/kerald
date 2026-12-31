@@ -60,14 +60,17 @@ export function createMusicbrainz({ userAgent, fetch = globalThis.fetch, gapMs =
     const result = await get('release', { query, limit: 25 }, signal);
     const releases = (result?.releases ?? [])
       .filter((release) => normalize(releaseTitle(release.title)) === normalize(title))
-      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+      .sort((a, b) => (sortableDate(a) < sortableDate(b) ? -1 : 1));
     if (!releases.length) return null;
     const labelled = releases.find((release) => labelOf(release));
-    return { year: releases[0].date?.slice(0, 4) || null, label: labelled ? labelOf(labelled) : null };
+    return { date: releases[0].date || null, label: labelled ? labelOf(labelled) : null };
   }
 
   return { findArtist, findAlbum };
 }
+
+/** Dates can be "1997", "1997-09" or "1997-09-22". Padding puts a vague one after the exact ones it covers. */
+const sortableDate = (release) => (release.date ?? '').padEnd(10, '~');
 
 function labelOf(release) {
   const names = (release['label-info'] ?? []).map((info) => info.label?.name);

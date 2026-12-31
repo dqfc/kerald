@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { createHints, flagEmoji, popularity } from '../src/hints.js';
+import { createHints, flagEmoji, popularity, releaseDate } from '../src/hints.js';
 import { createLastfm } from '../src/lastfm.js';
 import { createLibrary } from '../src/library.js';
 import { createMusicbrainz } from '../src/musicbrainz.js';
@@ -75,8 +75,8 @@ test('a remix album does not get the label of the original', async () => {
     gapMs: 0,
     fetch: async () => json({ releases: [release('X (Deluxe)', '2001', 'Original'), release('X (Remixes)', '2005', 'Remix Co')] }),
   });
-  assert.deepEqual(await mb.findAlbum('A', 'X (Remixes)'), { year: '2005', label: 'Remix Co' });
-  assert.deepEqual(await mb.findAlbum('A', 'X'), { year: '2001', label: 'Original' });
+  assert.deepEqual(await mb.findAlbum('A', 'X (Remixes)'), { date: '2005', label: 'Remix Co' });
+  assert.deepEqual(await mb.findAlbum('A', 'X'), { date: '2001', label: 'Original' });
 });
 
 test('MusicBrainz retries when busy and refuses ambiguous names', async () => {
@@ -144,6 +144,16 @@ test('album hints say whether the artist is a group or their gender', async () =
   for (const unknown of [null, {}, { type: 'Other' }, { type: 'Person', gender: 'Not applicable' }]) {
     assert.ok(!(await hintsFor(unknown)).some((text) => text.startsWith('Artist is')));
   }
+});
+
+test('release dates are as exact as MusicBrainz knows them', async () => {
+  assert.deepEqual(releaseDate('2024-07-30'), ['on', 'July 30, 2024']);
+  assert.deepEqual(releaseDate('1997-09'), ['in', 'September 1997']);
+  assert.deepEqual(releaseDate('1997'), ['in', '1997']);
+  assert.equal(releaseDate(null), null);
+  const dates = ['1998-01-01', undefined, '1997', '1997-09-22', '1997-09', ''];
+  const mb = createMusicbrainz({ userAgent: 'test', gapMs: 0, fetch: async () => json({ releases: dates.map((date) => ({ title: 'X', date })) }) });
+  assert.equal((await mb.findAlbum('A', 'X')).date, '1997-09-22');
 });
 
 test('popularity and flags', () => {
