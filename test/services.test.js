@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { createHints, flagEmoji, popularity } from '../src/hints.js';
+import { createLastfm } from '../src/lastfm.js';
+import { createLibrary } from '../src/library.js';
+import { createMusicbrainz } from '../src/musicbrainz.js';
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+test('Last.fm calls are signed, paged and retried', async () => {
+  const seen = [];
+  let failures = 1;
+  const lastfm = createLastfm({
+    apiKey: 'key',
+    secret: 'shh',
+    retryDelayMs: 1,
+    fetch: async (url) => {
+      const q = Object.fromEntries(new URL(url).searchParams);
+      seen.push(q);
+      if (q.method === 'auth.getToken') return json({ token: 't' });
+      if (q.page === '2' && failures-- > 0) return json({ error: 8, message: 'try again' }, 500);
+      return json({ topalbums: { album: q.page === '3' ? { name: 'p3' } : [{ name: `p${q.page}` }], '@attr': { totalPages: '3' } } });
+    },
+  });
+  assert.equal(await lastfm.getToken(), 't');
+  assert.equal(seen[0].api_sig, createHash('md5').update('api_keykeymethodauth.getTokenshh').digest('hex'));
+  assert.deepEqual((await lastfm.getTopAlbums('u', 'overall')).map((a) => a.name), ['p1', 'p2', 'p3']);
+});
+
+test('permanent Last.fm errors are not retried', async () => {
+  let calls = 0;
+  const lastfm = createLastfm({ apiKey: 'k', secret: 's', fetch: async () => (calls++, json({ error: 6, message: 'nope' }, 404)) });
+  await assert.rejects(lastfm.getUser('x'), { code: 6 });
+  assert.equal(calls, 1);
+});
+
+const album = (name, playcount, artist = 'A') => ({
+  name, playcount: String(playcount), artist: { name: artist, mbid: '' }, image: [{ size: 'extralarge', '#text': `https://x/300x300/${name}.png` }],
+});
+
+test('draws lean recent, but everything can come up', async () => {
+  const old = Array.from({ length: 90 }, (_, i) => album(`old${i}`, 1 + i));
+  const recent = Array.from({ length: 10 }, (_, i) => album(`new${i}`, 5));
+  const library = createLibrary({
+    recentBias: 0.4,
+    lastfm: { getTopAlbums: async (_, period) => (period === 'overall' ? [...old, ...recent, album('(null)', 99), album('÷', 99)] : recent) },
+  });
+  const pool = await library.getPool('u', 'album');
+  assert.equal(pool.all.length, 100);
+  const counts = new Map();
+  for (let i = 0; i < 20_000; i++) {
+    const { name } = library.draw(pool, () => true);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  assert.equal(counts.size, 100);
+  const share = [...counts].filter(([n]) => n.startsWith('new')).reduce((s, [, c]) => s + c, 0) / 20_000;
+  assert.ok(share > 0.4 && share < 0.5, `recent share ${share}`);
+  assert.equal(library.draw(pool, () => false), null);
+});
+
+test('MusicBrainz retries when busy and refuses ambiguous names', async () => {
+  let calls = 0;
+  const mb = createMusicbrainz({
+    userAgent: 'test',
+    gapMs: 0,
+    fetch: async (url) => {
+      if (++calls === 1) return json({}, 503);
+      if (url.includes('Nirvana')) return json({ artists: [{ name: 'Nirvana' }, { name: 'Nirvana' }] });
+      return json({ artists: [{ name: 'Björk', country: 'IS' }, { name: 'Bjork Tribute' }] });
+    },
+  });
+  assert.equal((await mb.findArtist('Björk')).country, 'IS');
+  assert.equal(calls, 2);
+  assert.equal(await mb.findArtist('Nirvana'), null);
+});
+
+test('hints never contain the answer, and slow sources arrive late', async () => {
+  const late = [];
+  let release;
+  const collect = createHints({
+    deadlineMs: 20,
+    lastfm: {
+      getArtistTags: async () => [{ name: 'seen live', count: 100 }, { name: 'Weezer', count: 90 }, { name: 'power pop', count: 80 }],
+      getArtistInfo: async () => ({ stats: { listeners: '4000000' } }),
+      getArtistTracks: async () => [{ name: 'Weezer Song' }, { name: 'Buddy Holly' }],
+      getArtistAlbums: async () => [{ name: 'Weezer (Blue Album)' }],
+      getSimilarArtists: async () => { throw new Error('down'); },
+    },
+    musicbrainz: {
+      findArtist: () => new Promise((resolve) => (release = () => resolve({ type: 'Group', country: 'US', 'life-span': { begin: '1992-02' }, disambiguation: 'the band Weezer' }))),
+    },
+  });
+  const hints = await collect(
+    { kind: 'artist', name: 'Weezer', plays: 1234, rank: 3, recentPlays: 1 },
+    { signal: new AbortController().signal, onLate: (h) => late.push(...h) },
+  );
+  const text = hints.map((h) => h.text).join('\n');
+  assert.doesNotMatch(text, /weezer|seen live/i);
+  for (const part of [/\*\*1,234\*\* plays/, /\*\*#3\*\*/, /\*\*1 time\*\*/, /power pop/, /Buddy Holly/, /out of 100/]) assert.match(text, part);
+  assert.match(hints.at(-1).text, /starts with|popular tracks/);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(late.map((h) => h.text), ['They are a **group**', 'Their country flag: 🇺🇸', 'They started in **1992**']);
+});
+
+test('popularity and flags', () => {
+  assert.equal(popularity(50), 0);
+  assert.equal(popularity(9_000_000), 100);
+  assert.equal(flagEmoji('US'), '🇺🇸');
+  assert.equal(flagEmoji('XW'), null);
+  assert.equal(flagEmoji(undefined), null);
+});

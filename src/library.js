@@ -1,0 +1,84 @@
+import { normalize, stripEdition } from './text.js';
+import { TtlCache } from './util.js';
+
+const BLANK_IMAGE = '2a96cbd8b46e442fc41c2b86b821562f';
+
+function imageOf(entry) {
+  const images = Array.isArray(entry.image) ? entry.image : [];
+  const url = images.findLast((image) => image['#text'])?.['#text'];
+  return url && !url.includes(BLANK_IMAGE) ? url : null;
+}
+
+const toEntry = {
+  artist: (raw, index) => ({
+    kind: 'artist',
+    key: normalize(raw.name),
+    name: raw.name,
+    mbid: raw.mbid || null,
+    plays: Number(raw.playcount),
+    rank: index + 1,
+  }),
+  album: (raw, index) => ({
+    kind: 'album',
+    key: `${normalize(raw.artist.name)}|${normalize(stripEdition(raw.name))}`,
+    name: stripEdition(raw.name),
+    lastfmName: raw.name,
+    artist: raw.artist.name,
+    artistMbid: raw.artist.mbid || null,
+    image: imageOf(raw),
+    plays: Number(raw.playcount),
+    rank: index + 1,
+  }),
+};
+
+// "(null)" is what broken scrobblers send. Symbol-only names can't be typed as a guess.
+const isGuessable = (entry) => entry.name !== '(null)' && normalize(entry.name) !== '' && entry.plays > 0;
+
+/** A user's listening history as something to draw random artists and albums from. */
+export function createLibrary({ lastfm, recentBias, random = Math.random }) {
+  const cache = new TtlCache({ ttlMs: 60 * 60 * 1000, max: 200 });
+
+  async function fetchPool(username, kind) {
+    const fetchTop = kind === 'artist' ? lastfm.getTopArtists : lastfm.getTopAlbums;
+    const [recentRaw, overallRaw] = await Promise.all([fetchTop(username, '6month'), fetchTop(username, 'overall')]);
+    const recentPlays = new Map();
+    for (const raw of recentRaw) {
+      const { key, plays } = toEntry[kind](raw, 0);
+      recentPlays.set(key, (recentPlays.get(key) ?? 0) + plays);
+    }
+    const all = overallRaw
+      .map(toEntry[kind])
+      .filter(isGuessable)
+      .map((entry) => ({ ...entry, recentPlays: recentPlays.get(entry.key) ?? 0 }));
+    return { all, recent: all.filter((entry) => entry.recentPlays > 0) };
+  }
+
+  function getPool(username, kind) {
+    const key = `${username.toLowerCase()}|${kind}`;
+    let pool = cache.get(key);
+    if (!pool) {
+      pool = fetchPool(username, kind);
+      cache.set(key, pool);
+      pool.catch(() => cache.delete(key));
+    }
+    return pool;
+  }
+
+  /**
+   * Draws one entry. Everything ever played can come up; `recentBias` of the
+   * draws come from the last six months only. Within a draw, more plays means
+   * better odds, but on a log scale so rarely played entries still show up.
+   */
+  function draw({ all, recent }, accept) {
+    const eligible = { all: all.filter(accept), recent: recent.filter(accept) };
+    const fromRecent = eligible.recent.length > 0 && random() < recentBias;
+    const entries = fromRecent ? eligible.recent : eligible.all;
+    if (!entries.length) return null;
+
+    const weigh = (entry) => Math.log2(1 + (fromRecent ? entry.recentPlays : entry.plays));
+    let target = random() * entries.reduce((sum, entry) => sum + weigh(entry), 0);
+    return entries.find((entry) => (target -= weigh(entry)) < 0) ?? entries.at(-1);
+  }
+
+  return { getPool, draw };
+}
